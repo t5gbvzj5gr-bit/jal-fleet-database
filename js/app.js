@@ -285,7 +285,7 @@ function render() {
 // 型式を短く表示（例: Boeing 777-281/ER → B777-281 ER）
 function shortType(a) {
   const s = String(a.variant || a.aircraft_type || "—");
-  return s.replace(/^Boeing\s+/, "B").replace(/^Airbus\s+/, "A").replace(/\//g, " ");
+  return s.replace(/^Boeing\s+/, "B").replace(/^Airbus\s+(?=A)/, "").replace(/^Airbus\s+/, "A").replace(/\//g, " ");
 }
 function opShort(op) {
   return { "国内線": "国内", "国際線": "国際", "国内線・国際線": "国内・国際", "その他": "その他" }[op] || op;
