@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JAL Aircraft Fleet Database</title>
+<link rel="stylesheet" href="css/style.css?v=20261207-1">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase.js?v=20261207-1"></script>
+</head>
+<body>
+<header><div class="wrap top">
+<div><div style="font-size:12px;letter-spacing:.12em;opacity:.8">JAPAN AIRLINES GROUP / FLEET DATABASE</div>
+<h1>JAL Aircraft Fleet Database</h1><div class="sub">JALグループ 全機種対応・機体データベース</div></div>
+<div><button class="btn admin" id="loginBtn">管理者ログイン</button><button class="btn logout" id="logoutBtn" style="display:none">ログアウト</button></div>
+</div></header>
+
+<main>
+<div id="banner" style="display:none"></div>
+
+<div class="stats">
+<div class="card"><b id="statTotal">0</b><span>総機体数</span></div>
+<div class="card"><b id="statAirbus">0</b><span>Airbus</span></div>
+<div class="card"><b id="statBoeing">0</b><span>Boeing</span></div>
+<div class="card"><b id="statDhc">0</b><span>その他（Embraer・ATR・DHC等）</span></div>
+<div class="card"><b id="statActive">0</b><span>運航中</span></div>
+<div class="card"><b id="statMaintenance">0</b><span>整備中</span></div>
+<div class="card"><b id="statRetired">0</b><span>退役</span></div>
+<div class="card"><b id="statTypes">0</b><span>掲載機種数</span></div>
+<div class="card"><b id="statSeatsTotal">—</b><span>総座席数</span></div>
+<div class="card"><b id="statDomestic">0</b><span>国内線機材数</span></div>
+<div class="card"><b id="statInternational">0</b><span>国際線機材数</span></div>
+<div class="card"><b id="statBoth">0</b><span>国内線・国際線両用機材数</span></div>
+<div class="card"><b id="statAvgAge">—</b><span>平均機齢</span></div>
+</div>
+
+<div class="card type-stats">
+<h3>機種ごとの保有数・平均機齢</h3>
+<div class="chips" id="typeChips"></div>
+</div>
+
+<div class="card type-stats">
+<h3>統計グラフ</h3>
+<h4 class="chart-title">登録年ごとの機数</h4>
+<div id="yearChart"></div>
+<h4 class="chart-title">状態ごとの機数</h4>
+<div id="statusChart"></div>
+</div>
+
+<div class="adminbar" id="adminbar">
+<h3>🔧 管理者モード</h3>
+<small><span id="adminEmail"></span> でログイン中です。変更内容は Supabase Database に保存されます。</small><br><br>
+<button class="btn primary" id="addBtn">＋ 機体を追加</button>
+<button class="btn" id="bulkAddBtn">＋ 一括追加</button>
+</div>
+
+<div class="bulkbar" id="bulkbar">
+<h3>☑ 一括編集（<span id="bulkCount">0</span>件選択中）</h3>
+<div class="toolbar" style="margin:10px 0 0">
+<select id="bulkOperation"></select>
+<select id="bulkStatus"></select>
+<select id="bulkOperator"></select>
+<select id="bulkWifi"></select>
+<input id="bulkLivery" type="text" placeholder="特別塗装（入力時のみ適用）" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px">
+<button class="btn primary" id="bulkApply">一括適用</button>
+<button class="btn" id="bulkClear">選択を解除</button>
+</div>
+<div id="bulkRetireField" style="display:none;margin-top:10px">
+<label style="font-size:13px">退役日 <input id="bulkRetireDate" type="text" placeholder="例: 2024/03/31" style="padding:8px;border:1px solid #cbd5e1;border-radius:8px"></label>
+</div>
+<div class="toolbar" style="margin:10px 0 0">
+<input id="bulkSeatTotal" type="number" min="0" step="1" placeholder="総座席数" style="width:110px">
+<input id="bulkSeatF" type="number" min="0" step="1" placeholder="F" style="width:80px">
+<input id="bulkSeatC" type="number" min="0" step="1" placeholder="C" style="width:80px">
+<input id="bulkSeatPY" type="number" min="0" step="1" placeholder="PY" style="width:80px">
+<input id="bulkSeatY" type="number" min="0" step="1" placeholder="Y" style="width:80px">
+</div>
+<small>一覧のチェックボックスで機体を選んで、運用区分・状態・座席数をまとめて変更できます。座席数は入力した項目だけ変更され、空欄は変更しません（総座席数が空でクラス別を入れた場合は合計が総座席数になります）。</small>
+</div>
+
+<div class="toolbar">
+<input id="search" type="search" placeholder="機体番号・MSN・機種・型式・状態で検索">
+<select id="typeFilter"></select>
+<select id="operatorFilter"></select>
+<select id="operationFilter"></select>
+<select id="statusFilter"></select>
+<select id="ageFilter">
+<option value="all">機齢：すべて</option>
+<option value="lt10">10年未満</option>
+<option value="10to20">10年以上 20年未満</option>
+<option value="ge20">20年以上</option>
+<option value="unknown">機齢不明</option>
+</select>
+<select id="seatFilter">
+<option value="all">座席数：すべて</option>
+<option value="lt200">200席未満</option>
+<option value="200to299">200〜299席</option>
+<option value="ge300">300席以上</option>
+<option value="unknown">未登録</option>
+</select>
+<select id="liveryFilter"></select>
+<select id="sortSelect">
+<option value="reg">並び替え：機体番号順</option>
+<option value="ageDesc">機齢：古い順</option>
+<option value="ageAsc">機齢：新しい順</option>
+<option value="seatDesc">座席数：多い順</option>
+<option value="seatAsc">座席数：少ない順</option>
+<option value="regDesc">登録日：新しい順</option>
+<option value="regAsc">登録日：古い順</option>
+</select>
+</div>
+
+<div id="selectAllBar" style="display:none;margin:0 0 8px;font-size:13px;color:#44586c">
+<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="selectAll"> 表示中をすべて選択</label>
+</div>
+<div class="view-tabs">
+<button class="vtab active" id="tabAll">すべて</button>
+<button class="vtab" id="tabArchive">退役アーカイブ</button>
+</div>
+<div class="fleet-list" id="fleet"></div>
+
+<p class="note">データは Supabase Database に保存されています。写真は Supabase Storage（jal-aircraft-photos）に保存され、機体詳細から閲覧できます。写真の著作権は各撮影者に帰属します。</p>
+</main>
+<footer>JAL Aircraft Fleet Database / Supabase Edition</footer>
+
+<!-- 詳細 -->
+<div class="modal" id="detailModal"><div class="box">
+<h2 class="detail-title" id="dReg"></h2><div class="detail-sub" id="dType"></div>
+
+<h3 class="detail-section">基本情報</h3>
+<div class="grid">
+<div class="item"><small>搭載エンジン</small><strong id="dEngine"></strong></div>
+<div class="item"><small>製造番号 (MSN)</small><strong id="dMsn"></strong></div>
+<div class="item"><small>Line No.</small><strong id="dLine"></strong></div>
+<div class="item"><small>初飛行日</small><strong id="dFirstFlight"></strong></div>
+<div class="item"><small>JAL登録日</small><strong id="dJalDate"></strong></div>
+<div class="item"><small>機齢</small><strong id="dAge"></strong></div>
+<div class="item"><small>現在の状態</small><strong id="dStatus"></strong></div>
+<div class="item"><small>運航会社</small><strong id="dOperator"></strong></div>
+<div class="item"><small>退役日</small><strong id="dRetire"></strong></div>
+</div>
+
+<h3 class="detail-section">座席構成</h3>
+<div class="grid">
+<div class="item"><small>総座席数</small><strong id="dSeatTotal"></strong></div>
+<div class="item"><small>First Class (F)</small><strong id="dSeatF"></strong></div>
+<div class="item"><small>Business Class (C)</small><strong id="dSeatC"></strong></div>
+<div class="item"><small>Premium Economy (PY)</small><strong id="dSeatPY"></strong></div>
+<div class="item"><small>Economy Class (Y)</small><strong id="dSeatY"></strong></div>
+</div>
+<div id="dSeatCheck" style="font-size:12px;margin-top:8px"></div>
+
+<h3 class="detail-section">運用</h3>
+<div class="grid">
+<div class="item"><small>国内線 / 国際線</small><strong id="dOperation"></strong></div>
+<div class="item"><small>Wi-Fi</small><strong id="dWifi"></strong></div>
+<div class="item"><small>特別塗装</small><strong id="dLivery"></strong></div>
+<div class="item"><small>備考</small><strong id="dNote"></strong></div>
+</div>
+
+<h3 style="margin:22px 0 10px;font-size:15px">📷 写真ギャラリー</h3>
+<div class="gallery" id="gallery"></div>
+<div class="field" id="photoUploadField" style="display:none">
+<label>写真をアップロード（管理者のみ）</label>
+<input id="photoInput" type="file" accept="image/*">
+</div>
+
+<div class="actions"><button class="btn primary" id="detailEditBtn" style="display:none">この機体を編集</button><button class="btn" id="detailClose">閉じる</button></div>
+</div></div>
+
+<!-- ログイン（Supabase Auth） -->
+<div class="modal" id="loginModal"><div class="box narrow">
+<h2>🔐 管理者ログイン</h2><p style="font-size:13px;color:#667789">Supabase Auth に登録した管理者のメールアドレスとパスワードでログインしてください。</p>
+<div class="field"><label>メールアドレス</label><input id="email" type="email" autocomplete="username"></div>
+<div class="field"><label>パスワード</label><input id="password" type="password" autocomplete="current-password"></div>
+<div class="form-error" id="loginError"></div>
+<div class="actions"><button class="btn" id="loginCancel">キャンセル</button><button class="btn primary" id="loginSubmit">ログイン</button></div>
+</div></div>
+
+<!-- 一括追加 -->
+<div class="modal" id="bulkAddModal"><div class="box mid">
+<h2>機体を一括追加</h2>
+<div class="field"><label>最初の機体番号</label><input id="bAddStart" placeholder="例: JA111A"></div>
+<div class="field"><label>追加する機数</label><input id="bAddCount" type="number" min="1" max="50" step="1" placeholder="例: 3"></div>
+<div id="bulkAddPreview" style="font-size:13px;color:#07538f;background:#eef6ff;border-radius:10px;padding:10px 12px;display:none"></div>
+<div class="field"><label>機種</label>
+<input id="bAddType" list="aircraftTypes" placeholder="機種を選択・入力"></div>
+<div class="field"><label>型式</label><input id="bAddVariant" placeholder="例: Boeing 777-346/ER"></div>
+<div class="field"><label>エンジン</label><input id="bAddEngine" placeholder="例: GE90-115B"></div>
+<div class="field"><label>状態</label><select id="bAddStatus"></select></div>
+<div class="field"><label>運航会社</label><select id="bAddOperator"></select></div>
+<div class="field"><label>国内線 / 国際線</label><select id="bAddOperation"></select></div>
+<div class="field"><label>Wi-Fi</label><select id="bAddWifi"><option value="">未設定</option><option value="yes">あり</option><option value="no">なし</option></select></div>
+<div class="field"><label>特別塗装</label><input id="bAddLivery" placeholder="例: oneworld塗装（通常塗装なら空欄）"></div>
+<div class="field"><label>総座席数</label><input id="bAddSeatTotal" type="number" min="0" step="1" placeholder="空欄でも可"></div>
+<div class="field"><label>First Class (F)</label><input id="bAddSeatF" type="number" min="0" step="1"></div>
+<div class="field"><label>Business Class (C)</label><input id="bAddSeatC" type="number" min="0" step="1"></div>
+<div class="field"><label>Premium Economy (PY)</label><input id="bAddSeatPY" type="number" min="0" step="1"></div>
+<div class="field"><label>Economy Class (Y)</label><input id="bAddSeatY" type="number" min="0" step="1"></div>
+<div id="bulkAddError" style="color:#b00020;font-size:13px;display:none"></div>
+<div class="actions"><button class="btn danger" style="visibility:hidden">削除</button><span style="flex:1"></span><button class="btn" id="bulkAddCancel">キャンセル</button><button class="btn primary" id="bulkAddSave">一括追加</button></div>
+</div></div>
+
+<!-- 編集 -->
+<div class="modal" id="editModal"><div class="box mid">
+<h2 id="editTitle">機体を編集</h2>
+<div class="field"><label>機体番号</label><input id="fReg" placeholder="例: JA731J"></div>
+<div class="field"><label>機種</label>
+<input id="fType" list="aircraftTypes" placeholder="機種を選択・入力">
+<datalist id="aircraftTypes"></datalist></div>
+<div class="field"><label>型式</label><input id="fVariant" placeholder="例: Boeing 777-346/ER"></div>
+<div class="field"><label>エンジン</label><input id="fEngine" placeholder="例: GE90-115B"></div>
+<div class="field"><label>MSN</label><input id="fMsn"></div>
+<div class="field"><label>Line No.</label><input id="fLine"></div>
+<div class="field"><label>初飛行日</label><input id="fFirstFlight" placeholder="例: 2006/05"></div>
+<div class="field"><label>JAL登録日</label><input id="fJalDate" placeholder="例: 2006/05"></div>
+<div class="field"><label>状態</label><select id="fStatus"></select></div>
+<div class="field"><label>運航会社</label><select id="fOperator"></select></div>
+<div class="field" id="retireField" style="display:none"><label>退役日</label><input id="fRetireDate" type="text" placeholder="例: 2024/03/31"></div>
+<div class="field"><label>国内線 / 国際線</label><select id="fOperation"></select></div>
+<div class="field"><label>Wi-Fi</label><select id="fWifi"><option value="">未設定</option><option value="yes">あり</option><option value="no">なし</option></select></div>
+<div class="field"><label>特別塗装</label><input id="fLivery" list="liveryOptions" placeholder="例: oneworld塗装（通常塗装なら空欄）">
+<datalist id="liveryOptions"></datalist></div>
+<div class="field"><label>総座席数</label><input id="fSeatTotal" type="number" min="0" step="1" placeholder="例: 212（空欄でも可）"></div>
+<div class="field"><label>First Class (F)</label><input id="fSeatF" type="number" min="0" step="1" placeholder="例: 8"></div>
+<div class="field"><label>Business Class (C)</label><input id="fSeatC" type="number" min="0" step="1" placeholder="例: 56"></div>
+<div class="field"><label>Premium Economy (PY)</label><input id="fSeatPY" type="number" min="0" step="1" placeholder="例: 0"></div>
+<div class="field"><label>Economy Class (Y)</label><input id="fSeatY" type="number" min="0" step="1" placeholder="例: 148"></div>
+<div id="seatWarn" style="font-size:12px;display:none"></div>
+<div class="field"><label>備考</label><textarea id="fNote" rows="3" placeholder="特別塗装・過去の塗装など"></textarea></div>
+<div class="form-error" id="editError"></div>
+<div class="actions"><button class="btn danger" id="deleteBtn">削除</button><button class="btn" id="editCancel">キャンセル</button><button class="btn primary" id="saveBtn">保存</button></div>
+</div></div>
+
+<!-- 写真拡大 -->
+<div class="lightbox" id="lightbox"><img id="lightboxImg" alt="機体写真の拡大表示"></div>
+
+<script src="js/app.js?v=20261207-1"></script>
+</body>
+</html>
